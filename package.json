@@ -1,0 +1,29 @@
+{
+  "name": "gh-listen-and-act",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "start": "bun run src/cli.ts start",
+    "poll": "bun run src/cli.ts poll",
+    "dry-run": "bun run src/cli.ts start --dry-run",
+    "status": "bun run src/cli.ts status",
+    "repos": "bun run src/cli.ts repos",
+    "typecheck": "bun x tsc --noEmit",
+    "test": "bun test",
+    "install-service": "bun run src/cli.ts install-service"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.9.0"
+  },
+  "description": "Watch your GitHub PRs and dispatch T3 Code agents to fix review feedback, failing CI and merge queue failures, balanced across machines.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thehamsti/gh-listen-and-act.git"
+  },
+  "bin": {
+    "gh-listen-and-act": "src/cli.ts"
+  },
+  "private": true
+}
