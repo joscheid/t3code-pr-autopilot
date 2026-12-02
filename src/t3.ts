@@ -118,6 +118,7 @@ export class CliT3Client implements T3Client {
   constructor(
     private readonly run: Runner,
     private readonly t3BaseDir: string,
+    private readonly cleanupPollIntervalMs = 3000,
   ) {}
 
   private async runOrThrow(argv: string[], opts?: ExecOptions): Promise<ExecResult> {
@@ -348,16 +349,15 @@ fi | sort -u | while read -r pid; do kill -TERM "$pid" 2>/dev/null && echo "$pid
 
   async cleanupSession(session: TrackedSession, config: AppConfig): Promise<void> {
     const info = await this.showThread(session.threadId);
-    const worktreePath = info?.worktreePath ?? session.worktreePath;
-    const worktreeBranch = info?.branch ?? session.worktreeBranch;
+    let worktreePath = info?.worktreePath ?? session.worktreePath;
+    let worktreeBranch = info?.branch ?? session.worktreeBranch;
 
     // 1. Archive or settle the T3 thread BEFORE removing its worktree directory
     if (info && config.sessionCleanupMode !== "none") {
       const alreadyDone =
         config.sessionCleanupMode === "archive" ? info.archived : info.settled;
-      const cwdStillExists = !worktreePath || (await this.pathExists(worktreePath));
 
-      if (!alreadyDone && cwdStillExists) {
+      if (!alreadyDone) {
         try {
           const cleanupMsg = buildCleanupPrompt({
             prUrl: session.prUrl,
@@ -372,10 +372,17 @@ fi | sort -u | while read -r pid; do kill -TERM "$pid" 2>/dev/null && echo "$pid
           const runBeforeCleanup = info.latestRunId;
           await this.sendMessage(session.threadId, cleanupMsg);
 
+          const recordInfo = (updated: T3ThreadInfo | null): void => {
+            if (updated?.worktreePath) worktreePath = updated.worktreePath;
+            if (updated?.branch) worktreeBranch = updated.branch;
+          };
           const deadline = Date.now() + config.cleanupWaitSeconds * 1000;
+          let polled = false;
           while (Date.now() < deadline) {
-            await Bun.sleep(3000);
+            await Bun.sleep(Math.min(this.cleanupPollIntervalMs, Math.max(1, deadline - Date.now())));
+            polled = true;
             const updated = await this.showThread(session.threadId);
+            recordInfo(updated);
             if (!updated) break;
             if (
               (config.sessionCleanupMode === "archive" && updated.archived) ||
@@ -392,6 +399,7 @@ fi | sort -u | while read -r pid; do kill -TERM "$pid" 2>/dev/null && echo "$pid
               TERMINAL_THREAD_STATUSES.has(updated.status);
             if (cleanupRunFinished) break;
           }
+          if (!polled) recordInfo(await this.showThread(session.threadId));
         } catch (err) {
           log.warn("Failed to send archive/settle message to T3 thread (proceeding with worktree cleanup)", {
             prKey: session.prKey,

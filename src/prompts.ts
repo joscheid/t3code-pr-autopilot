@@ -1,7 +1,26 @@
 import type { ActionMode, PromptConfig, TriggerEvent } from "./types.ts";
 
-const DISPATCHER_RULE =
-  "Monitoring is done by the t3code-pr-autopilot dispatcher, which caps concurrent agent sessions per host. Do NOT call `watch_pull_request`, sleep, or poll CI. If you are already watching this PR, call `unwatch_pull_request`. After pushing, end your turn; you will get a follow-up message here when CI fails, merge conflicts arise, review feedback arrives, the merge queue rejects the PR, or it merges.";
+function dispatcherRule(mode: ActionMode): string {
+  const finishStep =
+    mode === "full-send"
+      ? "After pushing and merging or handing off to the merge queue / auto-merge, end your turn"
+      : "After pushing, end your turn";
+  const doneCondition =
+    mode === "full-send"
+      ? "the PR is merged or handed off to the merge queue / auto-merge"
+      : "everything is fixed and pushed, or the events needed no change";
+  const keepActiveCondition =
+    mode === "full-send"
+      ? "you are blocked, could not resolve something, could not merge or hand off to the merge queue / auto-merge, or need user input"
+      : "you are blocked, could not resolve something, or need user input";
+  return (
+    "Monitoring is done by the t3code-pr-autopilot dispatcher, which caps concurrent agent sessions per host. " +
+    "Do NOT call `watch_pull_request`, sleep, or poll CI. If you are already watching this PR, call `unwatch_pull_request`. " +
+    `${finishStep}; you will get a follow-up message here when CI fails, merge conflicts arise, review feedback arrives, the merge queue rejects the PR, or it merges. ` +
+    `If nothing on this PR is left for you when you end your turn (${doneCondition}), call \`t3_thread_organize\` with \`{ "action": "settle" }\` on this thread before finishing; a new event will reopen it. ` +
+    `Do not settle if ${keepActiveCondition}.`
+  );
+}
 
 const FULL_STOP_GOAL =
   "Fix all review comments, requested changes, failing CI, and merge conflicts, verify/prove the fixes, and leave the PR ready to merge WITHOUT merging it.";
@@ -105,7 +124,7 @@ export function buildInitialPrompt(ctx: PromptContext): string {
     formatBranchPushNote(ctx.headRefName, ctx.worktreeBranch),
     ...steps,
     "Link this PR to the thread (`link_pull_request`) so T3 tracks it.",
-    DISPATCHER_RULE,
+    dispatcherRule(ctx.mode),
   ];
 
   return finish(
@@ -149,7 +168,7 @@ export function buildFollowUpPrompt(
       "",
       actionLine,
       goalLine(ctx.mode, ctx.prUrl, ctx.prompts),
-      DISPATCHER_RULE,
+      dispatcherRule(ctx.mode),
     ],
     ctx.prompts,
   );
@@ -167,7 +186,7 @@ export function buildResumePrompt(opts: {
       "Re-check the PR's current CI, merge conflicts, reviews, and merge queue state, then carry on from where you left off.",
       goalLine(opts.mode, opts.prUrl, opts.prompts),
       "Run heavy test suites one at a time; the host is shared with other agent sessions.",
-      DISPATCHER_RULE,
+      dispatcherRule(opts.mode),
     ],
     opts.prompts,
   );
