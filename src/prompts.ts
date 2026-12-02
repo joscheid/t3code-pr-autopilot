@@ -1,7 +1,7 @@
 import type { ActionMode, PromptConfig, TriggerEvent } from "./types.ts";
 
 const DISPATCHER_RULE =
-  "Monitoring is done by the t3code-pr-autopilot dispatcher, which caps concurrent agent sessions per host. Do NOT call `watch_pull_request`, sleep, or poll CI. If you are already watching this PR, call `unwatch_pull_request`. After pushing, end your turn; you will get a follow-up message here when CI fails, merge conflicts arise, review feedback arrives, the merge queue rejects the PR, or it merges.";
+  "Monitoring is done by the t3code-pr-autopilot dispatcher, which caps concurrent agent sessions per host. Do NOT call `watch_pull_request`, sleep, or poll CI. If you are already watching this PR, call `unwatch_pull_request`. After pushing, end your turn; you will get a follow-up message here when CI fails, merge conflicts arise, review feedback arrives, the merge queue rejects the PR, or it merges. If nothing on this PR is left for you when you end your turn (everything is fixed and pushed, or the events needed no change), call `t3_thread_organize` with `{ \"action\": \"settle\" }` on this thread before finishing; a new event will reopen it. Do not settle if you are blocked on a question for the user.";
 
 const FULL_STOP_GOAL =
   "Fix all review comments, requested changes, failing CI, and merge conflicts, verify/prove the fixes, and leave the PR ready to merge WITHOUT merging it.";

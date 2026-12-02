@@ -3,6 +3,7 @@ import {
   buildCleanupPrompt,
   buildFollowUpPrompt,
   buildInitialPrompt,
+  buildResumePrompt,
   buildThreadTitle,
 } from "../src/prompts.ts";
 import type { PromptConfig, TriggerEvent } from "../src/types.ts";
@@ -138,5 +139,27 @@ describe("prompts", () => {
     });
     expect(followUp).toContain("origin/main");
     expect(followUp).toContain("resolve the merge conflicts");
+  });
+
+  test("tells every dispatched session to settle its thread when nothing is left, but not while blocked", () => {
+    const base = {
+      repo: "acme/widgets",
+      prNumber: 796,
+      prUrl: "https://github.com/acme/widgets/pull/796",
+      headRefName: "fix/flakes",
+      baseRefName: "main",
+      mode: "full-stop" as const,
+      triggers: [sampleTrigger],
+      prompts: plainPrompts,
+    };
+    const prompts = [
+      buildInitialPrompt(base),
+      buildFollowUpPrompt({ ...base, escalatedToFullSend: false }),
+      buildResumePrompt({ prUrl: base.prUrl, prNumber: base.prNumber, mode: base.mode, prompts: plainPrompts }),
+    ];
+    for (const prompt of prompts) {
+      expect(prompt).toContain('`t3_thread_organize` with `{ "action": "settle" }`');
+      expect(prompt).toContain("Do not settle if you are blocked on a question for the user.");
+    }
   });
 });
