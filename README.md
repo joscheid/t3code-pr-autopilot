@@ -34,7 +34,7 @@ periodic poll ───┘   (SQLite)            └─► host B (ssh)     t3 t
 5. **Shed load.** A host whose CPU or memory stays past the thresholds for 2 minutes has the newest dispatched session's worktree processes stopped; that session is told to pause and is requeued to resume. Being at the session cap alone never stops anything.
 6. **Clean up.** When a PR merges, the thread is asked to archive itself, then the worktree and local branch are removed.
 
-Agents do not watch PRs themselves: they push and end their turn, and the dispatcher messages the same thread on the next event. That is what keeps the cap meaningful.
+Agents do not watch PRs themselves: they push, settle their thread when nothing is left to do, and end their turn; the dispatcher reopens the same thread on the next event. That is what keeps the cap meaningful.
 
 ## Requirements
 

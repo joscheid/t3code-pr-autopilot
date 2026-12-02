@@ -141,25 +141,40 @@ describe("prompts", () => {
     expect(followUp).toContain("resolve the merge conflicts");
   });
 
-  test("tells every dispatched session to settle its thread when nothing is left, but not while blocked", () => {
+  test("tells every dispatched session to settle its thread when done, with mode-specific completion and blocker guards", () => {
     const base = {
       repo: "acme/widgets",
       prNumber: 796,
       prUrl: "https://github.com/acme/widgets/pull/796",
       headRefName: "fix/flakes",
       baseRefName: "main",
-      mode: "full-stop" as const,
       triggers: [sampleTrigger],
       prompts: plainPrompts,
     };
-    const prompts = [
-      buildInitialPrompt(base),
-      buildFollowUpPrompt({ ...base, escalatedToFullSend: false }),
-      buildResumePrompt({ prUrl: base.prUrl, prNumber: base.prNumber, mode: base.mode, prompts: plainPrompts }),
+    const fullStopPrompts = [
+      buildInitialPrompt({ ...base, mode: "full-stop" }),
+      buildFollowUpPrompt({ ...base, mode: "full-stop", escalatedToFullSend: false }),
+      buildResumePrompt({ prUrl: base.prUrl, prNumber: base.prNumber, mode: "full-stop", prompts: plainPrompts }),
     ];
-    for (const prompt of prompts) {
+    for (const prompt of fullStopPrompts) {
       expect(prompt).toContain('`t3_thread_organize` with `{ "action": "settle" }`');
-      expect(prompt).toContain("Do not settle if you are blocked on a question for the user.");
+      expect(prompt).toContain("everything is fixed and pushed, or the events needed no change");
+      expect(prompt).toContain("Do not settle if you are blocked, could not resolve something, or need user input.");
+    }
+
+    const fullSendPrompts = [
+      buildInitialPrompt({ ...base, mode: "full-send" }),
+      buildFollowUpPrompt({ ...base, mode: "full-send", escalatedToFullSend: true }),
+      buildResumePrompt({ prUrl: base.prUrl, prNumber: base.prNumber, mode: "full-send", prompts: plainPrompts }),
+    ];
+    for (const prompt of fullSendPrompts) {
+      expect(prompt).toContain('`t3_thread_organize` with `{ "action": "settle" }`');
+      expect(prompt).toContain("(the PR is merged or handed off to the merge queue / auto-merge)");
+      expect(prompt).not.toContain("everything is fixed and pushed");
+      expect(prompt).not.toContain("events needed no change");
+      expect(prompt).toContain(
+        "Do not settle if you are blocked, could not resolve something, could not merge or hand off to the merge queue / auto-merge, or need user input.",
+      );
     }
   });
 });
