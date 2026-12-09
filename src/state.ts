@@ -161,6 +161,12 @@ export class StateStore {
         defer_reason TEXT
       );
 
+      CREATE TABLE IF NOT EXISTS sent_notifications (
+        notification_key TEXT PRIMARY KEY,
+        pr_key TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
       CREATE INDEX IF NOT EXISTS idx_pr_sessions_status ON pr_sessions(status);
       CREATE INDEX IF NOT EXISTS idx_processed_triggers_created ON processed_triggers(created_at);
       CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_received ON webhook_deliveries(received_at);
@@ -214,6 +220,23 @@ export class StateStore {
       [deliveryId, eventType, new Date().toISOString()],
     );
     return true;
+  }
+
+  hasSentNotification(key: string): boolean {
+    return Boolean(
+      this.db
+        .query<{ notification_key: string }, [string]>(
+          "SELECT notification_key FROM sent_notifications WHERE notification_key = ?",
+        )
+        .get(key),
+    );
+  }
+
+  markNotificationSent(key: string, prKey: string): void {
+    this.db.run(
+      "INSERT OR IGNORE INTO sent_notifications (notification_key, pr_key, created_at) VALUES (?, ?, ?)",
+      [key, prKey, new Date().toISOString()],
+    );
   }
 
   hasProcessedTrigger(prKey: string, dedupeKey: string): boolean {
@@ -434,6 +457,7 @@ export class StateStore {
     ).toISOString();
     this.db.run("DELETE FROM webhook_deliveries WHERE received_at < ?", [deliveryCutoff]);
     this.db.run("DELETE FROM processed_triggers WHERE created_at < ?", [triggerCutoff]);
+    this.db.run("DELETE FROM sent_notifications WHERE created_at < ?", [triggerCutoff]);
     this.db.run("PRAGMA wal_checkpoint(PASSIVE);");
   }
 }

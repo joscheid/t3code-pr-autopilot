@@ -402,6 +402,7 @@ async function main(): Promise<void> {
       ...config,
       webhookSecret: config.webhookSecret ? "<redacted>" : "",
       adminToken: config.adminToken ? "<redacted>" : "",
+      notifyWebhookUrl: config.notifyWebhookUrl ? "<redacted>" : "",
     };
     console.log(JSON.stringify(redacted, null, 2));
     return;

@@ -1,8 +1,9 @@
-import { classifySnapshot, classifyWebhookEvent, isPrIgnored } from "./classifier.ts";
+import { classifySnapshot, classifyWebhookEvent, findStalledReviews, isPrIgnored } from "./classifier.ts";
 import type { ExecutionEnvironment, HostHealth, TrackedThreadState } from "./environments.ts";
 import type { GitHubClient } from "./github.ts";
 import { log } from "./logger.ts";
 import { selectModelOrder } from "./models.ts";
+import { createWebhookNotifier, type NotifyFn, stalledReviewMessage } from "./notify.ts";
 import {
   DISPATCHER_TITLE_PREFIX,
   buildFollowUpPrompt,
@@ -16,6 +17,7 @@ import {
   type ActionMode,
   type AppConfig,
   type PrClosedEvent,
+  type PrSnapshot,
   type TrackedSession,
   type TriggerEvent,
   makePrKey,
@@ -116,8 +118,29 @@ export class Orchestrator {
     private readonly state: StateStore,
     private readonly github: GitHubClient,
     private readonly environments: ExecutionEnvironment[],
+    notify?: NotifyFn,
   ) {
     this.environmentsByName = new Map(environments.map((e) => [e.name, e]));
+    this.notify = notify ?? (config.notifyWebhookUrl ? createWebhookNotifier(config.notifyWebhookUrl) : null);
+  }
+
+  private readonly notify: NotifyFn | null;
+
+  /** Tell the user once per reviewer and head commit when a PR waits on a reviewer who requested changes. */
+  private async notifyStalledReviews(pr: PrSnapshot): Promise<number> {
+    if (!this.notify) return 0;
+    const prKey = makePrKey(pr.repo, pr.number);
+    if (this.state.getJob(prKey)) return 0;
+    let sent = 0;
+    for (const stalled of findStalledReviews(pr, this.config)) {
+      const key = `stalled-review:${prKey}:${stalled.reviewer.toLowerCase()}@${stalled.headSha}`;
+      if (this.state.hasSentNotification(key)) continue;
+      if (!(await this.notify(stalledReviewMessage(pr, stalled)))) continue;
+      this.state.markNotificationSent(key, prKey);
+      log.info("Notified stalled review", { pr: prKey, reviewer: stalled.reviewer, headSha: stalled.headSha });
+      sent++;
+    }
+    return sent;
   }
 
   startPollingLoop(): void {
@@ -1003,6 +1026,12 @@ export class Orchestrator {
       }
       for (const prKey of prKeysToFlush) this.flushPrBatch(prKey);
 
+      let stalledReviewsNotified = 0;
+      for (const pr of openPrs) {
+        if (prKeysToFlush.has(makePrKey(pr.repo, pr.number))) continue;
+        stalledReviewsNotified += await this.notifyStalledReviews(pr);
+      }
+
       for (const session of this.state.listActiveSessions()) {
         if (openPrKeys.has(session.prKey)) continue;
         const livePr = await this.github.fetchPullRequest(session.repo, session.prNumber);
@@ -1030,7 +1059,7 @@ export class Orchestrator {
         sessionsDispatched: tick.dispatched,
         sessionsCleanedUp,
       };
-      log.info("Completed PR reconciliation poll", { ...summary, queued: tick.queued });
+      log.info("Completed PR reconciliation poll", { ...summary, queued: tick.queued, stalledReviewsNotified });
       return summary;
     } finally {
       this.polling = false;

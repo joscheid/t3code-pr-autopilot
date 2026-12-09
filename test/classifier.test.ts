@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   classifySnapshot,
   classifyWebhookEvent,
+  findStalledReviews,
   hasMergeConflict,
   isPrIgnored,
   parseMergeQueuePrNumber,
@@ -875,5 +876,82 @@ describe("isPrIgnored", () => {
 
     expect(classifySnapshot(ignoredPr, config)).toEqual([]);
     expect(classifySnapshot(allowedPr, config)).toHaveLength(1);
+  });
+});
+
+describe("findStalledReviews", () => {
+  const now = Date.parse("2026-11-30T12:00:00Z");
+  const changesRequested = {
+    id: "r1",
+    author: "reviewer",
+    state: "CHANGES_REQUESTED",
+    body: "please fix",
+    url: "https://github.com/acme/widgets/pull/796#pullrequestreview-1",
+    submittedAt: "2026-11-30T09:00:00Z",
+    commitOid: "old1234567890",
+  };
+  const stalledPr = (overrides: Partial<PrSnapshot> = {}) =>
+    makeSnapshot({ reviews: [changesRequested], ...overrides });
+
+  test("flags a reviewer who requested changes and has not reviewed the new head", () => {
+    expect(findStalledReviews(stalledPr(), makeConfig(), now)).toEqual([
+      {
+        reviewer: "reviewer",
+        reviewUrl: changesRequested.url,
+        reviewedSha: "old1234567890",
+        headSha: "abc1234567890",
+        headCommittedAt: "2026-11-30T10:00:00Z",
+      },
+    ]);
+  });
+
+  test("waits until the head has sat for stalledReviewMinutes", () => {
+    expect(findStalledReviews(stalledPr(), makeConfig({ stalledReviewMinutes: 180 }), now)).toEqual([]);
+    expect(findStalledReviews(stalledPr(), makeConfig({ stalledReviewMinutes: 0 }), now)).toEqual([]);
+  });
+
+  test("skips PRs that still have work for the autopilot", () => {
+    const config = makeConfig();
+    expect(findStalledReviews(stalledPr({ failingChecks: [{ name: "ci", conclusion: "failure" }] }), config, now)).toEqual([]);
+    expect(findStalledReviews(stalledPr({ mergeStateStatus: "DIRTY" }), config, now)).toEqual([]);
+    expect(
+      findStalledReviews(
+        stalledPr({ unresolvedThreads: [{ id: "t", path: "a.ts", line: 1, isOutdated: false, comments: [] }] }),
+        config,
+        now,
+      ),
+    ).toEqual([]);
+    expect(
+      findStalledReviews(
+        stalledPr({ mergeQueueEntry: { state: "QUEUED", position: 1, failingChecks: [] } }),
+        config,
+        now,
+      ),
+    ).toEqual([]);
+  });
+
+  test("an outdated unresolved thread does not block the notice", () => {
+    const pr = stalledPr({ unresolvedThreads: [{ id: "t", path: "a.ts", line: 1, isOutdated: true, comments: [] }] });
+    expect(findStalledReviews(pr, makeConfig(), now)).toHaveLength(1);
+  });
+
+  test("clears once the reviewer reviews again or approves", () => {
+    const config = makeConfig();
+    const commentedAfterHead = { ...changesRequested, id: "r2", state: "COMMENTED", submittedAt: "2026-11-30T10:30:00Z" };
+    expect(findStalledReviews(stalledPr({ reviews: [changesRequested, commentedAfterHead] }), config, now)).toEqual([]);
+    const approved = { ...changesRequested, id: "r3", state: "APPROVED", submittedAt: "2026-11-30T09:30:00Z" };
+    expect(findStalledReviews(stalledPr({ reviews: [changesRequested, approved] }), config, now)).toEqual([]);
+  });
+
+  test("a comment-only review before the new head keeps the changes request in force", () => {
+    const commentedBeforeHead = { ...changesRequested, id: "r2", state: "COMMENTED", submittedAt: "2026-11-30T09:30:00Z" };
+    expect(findStalledReviews(stalledPr({ reviews: [changesRequested, commentedBeforeHead] }), makeConfig(), now)).toHaveLength(1);
+  });
+
+  test("ignores changes requested on the current head, ignored authors, and other users' PRs", () => {
+    const onHead = { ...changesRequested, commitOid: "abc1234567890" };
+    expect(findStalledReviews(stalledPr({ reviews: [onHead] }), makeConfig(), now)).toEqual([]);
+    expect(findStalledReviews(stalledPr(), makeConfig({ ignoreAuthors: ["reviewer"] }), now)).toEqual([]);
+    expect(findStalledReviews(stalledPr({ author: "someone-else" }), makeConfig(), now)).toEqual([]);
   });
 });

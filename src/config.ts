@@ -106,6 +106,8 @@ export function getDefaultConfig(): AppConfig {
     stateDbPath: join(stateHome, "t3code-pr-autopilot", "state.db"),
     dryRun: false,
     adminToken: "",
+    notifyWebhookUrl: "",
+    stalledReviewMinutes: 60,
   };
 }
 
@@ -204,6 +206,9 @@ export function loadConfig(opts: LoadConfigOptions = {}): AppConfig {
   const dryRun = parseBool(env.DRY_RUN);
   if (dryRun !== undefined) config.dryRun = dryRun;
   if (env.ADMIN_TOKEN) config.adminToken = env.ADMIN_TOKEN;
+  if (env.NOTIFY_WEBHOOK_URL !== undefined) config.notifyWebhookUrl = env.NOTIFY_WEBHOOK_URL.trim();
+  const stalledMin = parseIntOpt(env.STALLED_REVIEW_MINUTES);
+  if (stalledMin !== undefined) config.stalledReviewMinutes = stalledMin;
 
   // Explicit CLI overrides win over everything
   if (opts.overrides) {

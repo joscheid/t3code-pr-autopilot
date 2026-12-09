@@ -241,6 +241,16 @@ export interface AppConfig {
   dryRun: boolean;
   /** Optional token for POST /poll endpoint */
   adminToken: string;
+  /**
+   * Incoming webhook URL (Slack-compatible JSON `{ "text": ... }`) for notifications.
+   * Empty disables notifications.
+   */
+  notifyWebhookUrl: string;
+  /**
+   * Notify when a reviewer requested changes, the PR has moved on with green CI and no
+   * open threads, and the reviewer has not reviewed again for this many minutes. 0 disables it.
+   */
+  stalledReviewMinutes: number;
 }
 
 export function makePrKey(repo: string, prNumber: number): string {

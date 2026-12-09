@@ -150,6 +150,8 @@ Config is read from `--config <path>`, `$T3CODE_PR_AUTOPILOT_CONFIG`, `./config.
 | `sessionCleanupMode` | `archive` | `archive`, `settle`, or `none` |
 | `host` / `port` | `127.0.0.1` / `8797` | Webhook server bind address |
 | `webhookSecret` | `""` | HMAC secret; also `$GITHUB_WEBHOOK_SECRET` |
+| `notifyWebhookUrl` | `""` | Slack-compatible incoming webhook for notices; also `$NOTIFY_WEBHOOK_URL`. Empty turns notices off |
+| `stalledReviewMinutes` | `60` | With `notifyWebhookUrl` set, send a notice when a reviewer requested changes, the PR has moved on with no failing checks or open threads, and the reviewer has not reviewed again for this long. One notice per reviewer per head commit. `0` turns it off |
 | `stateDbPath` | `~/.local/state/t3code-pr-autopilot/state.db` | Queue, sessions and dedupe state |
 
 Most scalar keys can also be set through environment variables (`GITHUB_USER`, `POLL_INTERVAL_SECONDS`, `INCLUDE_REPOS`, `DRY_RUN`, ...); see `src/config.ts`.
